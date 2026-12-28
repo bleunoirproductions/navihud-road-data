@@ -10,8 +10,8 @@ files of the Netherlands and what lies just over the border.
 
 Needs osmium-tool and Python 3.9. Data (c) OpenStreetMap contributors, ODbL 1.0.
 """
-import json, os, re, subprocess, sys
-from concurrent.futures import ProcessPoolExecutor
+import json, os, re, subprocess, sys, time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, ".build", "osm")
@@ -101,12 +101,27 @@ def read(region):
     return sets
 
 
+def download(region, tries=15):
+    """One region's file. A connection that stalls for 30 s is dropped, and the
+    next try goes on where it stopped."""
+    place = os.path.join(CACHE, region.replace("/", "-") + ".pbf")
+    if os.path.exists(place):
+        os.remove(place)
+    for n in range(1, tries + 1):
+        code = subprocess.run(["curl", "-fsSL", "-C", "-", "--connect-timeout", "20", "--speed-limit", "100000",
+                               "--speed-time", "30", "-o", place, SITE + region + "-latest.osm.pbf"]).returncode
+        size = os.path.getsize(place) // 1_000_000 if os.path.exists(place) else 0
+        print(f"{time.strftime('%H:%M:%S')} {region}: {size} MB, " + (f"try {n} broke off ({code})" if code else "done"), flush=True)
+        if code == 0:
+            return
+        time.sleep(min(5 * n, 30))
+    sys.exit(f"{region} could not be downloaded")
+
+
 def fetch():
     os.makedirs(CACHE, exist_ok=True)
-    command = ["curl", "-fsSL", "--retry", "5", "--retry-all-errors", "--parallel", "--parallel-max", "2"]
-    for region in REGIONS:
-        command += ["-o", os.path.join(CACHE, region.replace("/", "-") + ".pbf"), SITE + region + "-latest.osm.pbf"]
-    subprocess.run(command, check=True)
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(download, REGIONS))
     print("downloaded", flush=True)
     whole = {name: {} for name in SETS}
     with ProcessPoolExecutor(2) as pool:
