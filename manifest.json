@@ -1,26 +1,26 @@
 {
  "format": 1,
- "version": "202612280000",
+ "version": "202612281658",
  "files": {
   "junctions.bin": {
-   "bytes": 1321132,
-   "sha256": "96607f784bf3054a4e41c2f43ffcaf6090725edc1e23d9d0a4a22932b34076cb"
+   "bytes": 1321162,
+   "sha256": "c3542042c017b9ac9c38fda2cc524bd4339c80a920e6be297107600dd2f9441d"
   },
   "lights.bin": {
-   "bytes": 545584,
-   "sha256": "2b56b0fe3008a4884d4997fd155f1b672120f7fab7ac3bf2252f9a2868b2d115"
+   "bytes": 545836,
+   "sha256": "5201d92e10161d49421cc3a069b14231dfcc416e02d0a53bcfa6a06cb8223eb3"
   },
   "limits.bin": {
    "bytes": 16671233,
    "sha256": "3763fc57eb6c7dca2526bbd250b7eea6b1df56c4fb646920de58a77ab9f26b7f"
   },
   "roundabouts.json": {
-   "bytes": 6142239,
-   "sha256": "8e3464138bde0aefd57464c849885f8055c5f968ff0a757bf622d0ec8eec4e84"
+   "bytes": 6143842,
+   "sha256": "cd7c87234b85eab0ce6ab87e7f1fe304b0e7206f912824b57bde4d4adaf8e801"
   },
   "splits.json": {
-   "bytes": 2493293,
-   "sha256": "89047bb47130e850e6f6565d620b912254f20ae46f262268a30a21a52eefe09f"
+   "bytes": 2493642,
+   "sha256": "3dae287b6f3f59008e462a3e11e1512dc45db17fc7390ed1441fd938640ffe32"
   }
  }
 }
