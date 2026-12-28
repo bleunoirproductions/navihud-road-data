@@ -17,9 +17,10 @@ only on cycle or foot paths are left out.
 
 Data (c) OpenStreetMap contributors, ODbL 1.0. Needs only Python 3.9.
 """
-import json, math, os, struct, sys, time, urllib.parse, urllib.request
+import json, math, os, struct, sys
 
-from lanes import ROOT, SERVERS, TILES
+import overpass
+from lanes import ROOT, TILES
 from roundabouts import ROADS
 
 CACHE = os.path.join(ROOT, ".build", "traffic-lights")
@@ -31,28 +32,20 @@ def tile_path(tile):
     return os.path.join(CACHE, f"{tile[0]}_{tile[1]}.json")
 
 
+def query(tile):
+    la, lo = tile
+    box = f"({la},{lo},{la + .5:.2f},{lo + .7:.2f})"
+    return (f'[out:json][timeout:55];node{box}[highway=traffic_signals]->.s;'
+            f'.s out body;way(bn.s)[highway~"^({ROADS})(_link)?$"];out body geom;')
+
+
+def jobs():
+    return [(query(tile), tile_path(tile)) for tile in TILES]
+
+
 def fetch():
-    os.makedirs(CACHE, exist_ok=True)
-    for la, lo in TILES:
-        if os.path.exists(tile_path((la, lo))):
-            continue
-        q = (f'[out:json][timeout:120];node({la},{lo},{la + .5:.2f},{lo + .7:.2f})[highway=traffic_signals]->.s;'
-             f'.s out body;way(bn.s)[highway~"^({ROADS})(_link)?$"];out body geom;')
-        for server in SERVERS:
-            try:
-                req = urllib.request.Request(server, urllib.parse.urlencode({"data": q}).encode(),
-                                             {"User-Agent": "traffic-light-extract/1.0"})
-                data = json.load(urllib.request.urlopen(req, timeout=140))
-                if "remark" in data:
-                    raise RuntimeError(data["remark"])
-                with open(tile_path((la, lo)), "w") as file:
-                    json.dump(data, file)
-                print(la, lo, len(data["elements"]), "lights and roads", flush=True)
-                break
-            except Exception as error:
-                print(la, lo, "refused:", str(error)[:70], flush=True)
-        time.sleep(2)
-    print("missing tiles:", [t for t in TILES if not os.path.exists(tile_path(t))] or "none")
+    if not overpass.fetch(jobs()):
+        sys.exit("run fetch again for the rest")
 
 
 def bearing(a, b):

@@ -9,14 +9,13 @@ Needs only Python 3.9.
 """
 import hashlib, json, os, subprocess, sys, time
 
-from lanes import ROOT, TILES
+import junctions, lanes, overpass, roundabouts, traffic_lights
+from lanes import ROOT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MADE_BY = {"junctions.bin": "junctions", "lights.bin": "traffic_lights", "limits.bin": "limits",
            "roundabouts.json": "roundabouts", "splits.json": "lanes"}
-CACHES = {"junctions": "junctions", "traffic_lights": "traffic-lights", "roundabouts": "roundabouts", "lanes": "lanes"}
 LEAST, MOST = 0.95, 1.25  # of the last release's size
-ROUNDS = 6
 
 
 def run(script, step):
@@ -24,21 +23,14 @@ def run(script, step):
     subprocess.run([sys.executable, os.path.join(HERE, script + ".py"), step], check=True)
 
 
-def missing(script):
-    folder = os.path.join(ROOT, ".build", CACHES[script])
-    return [t for t in TILES if not os.path.exists(os.path.join(folder, f"{t[0]}_{t[1]}.json"))]
-
-
-def fetch(script):
-    if script == "limits":
-        return run(script, "fetch")
-    # Busy servers refuse; what did arrive is kept, so a round only asks for the rest.
-    for attempt in range(ROUNDS):
-        run(script, "fetch")
-        if not missing(script):
-            return
-        time.sleep(60 * (attempt + 1))
-    sys.exit(f"{script}: still missing {missing(script)}")
+def fetch():
+    """The speed limits and the map tiles, at the same time."""
+    limits = subprocess.Popen([sys.executable, os.path.join(HERE, "limits.py"), "fetch"])
+    # The tiles of the four scripts in turn, so none is left for last.
+    whole = overpass.fetch([job for four in zip(lanes.jobs(), roundabouts.jobs(), traffic_lights.jobs(), junctions.jobs())
+                            for job in four])
+    if limits.wait() or not whole:
+        sys.exit("not everything could be downloaded")
 
 
 def problems(files, last):
@@ -56,9 +48,9 @@ def main():
     assert problems({"a": {"bytes": 94}}, {"a": {"bytes": 100}}) and problems({"a": {"bytes": 126}}, {"a": {"bytes": 100}})
     for script in MADE_BY.values():
         run(script, "test")
+    fetch()
     files = {}
     for name, script in MADE_BY.items():
-        fetch(script)
         run(script, "build")
         with open(os.path.join(ROOT, "out", name), "rb") as file:
             data = file.read()

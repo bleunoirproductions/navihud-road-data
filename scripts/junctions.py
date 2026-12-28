@@ -19,9 +19,10 @@ and longitude.
 
 Data (c) OpenStreetMap contributors, ODbL 1.0. Needs only Python 3.9.
 """
-import json, math, os, queue, struct, sys, threading, time, urllib.parse, urllib.request
+import json, math, os, struct, sys
 
-from lanes import ROOT, SERVERS, TILES
+import overpass
+from lanes import ROOT, TILES
 from roundabouts import ROADS
 
 CACHE = os.path.join(ROOT, ".build", "junctions")
@@ -34,47 +35,22 @@ def tile_path(tile):
     return os.path.join(CACHE, f"{tile[0]}_{tile[1]}.json")
 
 
+def query(tile):
+    la, lo = tile
+    box = f"({la},{lo},{la + .5:.2f},{lo + .7:.2f})"
+    roads = f'[highway~"^({ROADS})(_link)?$"]'
+    return (f'[out:json][timeout:55];(way{box}{roads}["turn:lanes"];'
+            f'way{box}{roads}["turn:lanes:forward"];way{box}{roads}["turn:lanes:backward"];);out body geom;'
+            f'way{box}[highway~"^(motorway|trunk)$"];node(w)[highway=traffic_signals];out body;')
+
+
+def jobs():
+    return [(query(tile), tile_path(tile)) for tile in TILES]
+
+
 def fetch():
-    """One request at a time to each server, the servers side by side."""
-    os.makedirs(CACHE, exist_ok=True)
-    todo = queue.Queue()
-    for tile in TILES:
-        if not os.path.exists(tile_path(tile)):
-            todo.put((tile, 0))
-
-    def work(server):
-        while True:
-            try:
-                tile, tries = todo.get_nowait()
-            except queue.Empty:
-                return
-            la, lo = tile
-            box = f"({la},{lo},{la + .5:.2f},{lo + .7:.2f})"
-            roads = f'[highway~"^({ROADS})(_link)?$"]'
-            q = (f'[out:json][timeout:90];(way{box}{roads}["turn:lanes"];'
-                 f'way{box}{roads}["turn:lanes:forward"];way{box}{roads}["turn:lanes:backward"];);out body geom;'
-                 f'way{box}[highway~"^(motorway|trunk)$"];node(w)[highway=traffic_signals];out body;')
-            try:
-                req = urllib.request.Request(server, urllib.parse.urlencode({"data": q}).encode(),
-                                             {"User-Agent": "junction-extract/1.0"})
-                data = json.load(urllib.request.urlopen(req, timeout=100))
-                if "remark" in data:
-                    raise RuntimeError(data["remark"])
-                with open(tile_path(tile) + ".part", "w") as file:
-                    json.dump(data, file)
-                os.rename(tile_path(tile) + ".part", tile_path(tile))
-                print(la, lo, len(data["elements"]), "found", flush=True)
-            except Exception as error:
-                print(la, lo, "refused:", str(error)[:70], flush=True)
-                if tries < 2:
-                    todo.put((tile, tries + 1))
-                time.sleep(5)
-            time.sleep(1)
-
-    threads = [threading.Thread(target=work, args=(s,)) for s in SERVERS]
-    for t in threads: t.start()
-    for t in threads: t.join()
-    print("missing tiles:", [t for t in TILES if not os.path.exists(tile_path(t))] or "none")
+    if not overpass.fetch(jobs()):
+        sys.exit("run fetch again for the rest")
 
 
 def lanes(tags, suffix):

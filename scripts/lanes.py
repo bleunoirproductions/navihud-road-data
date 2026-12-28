@@ -10,42 +10,35 @@ split, and which lanes lead to which side.
 
 Data (c) OpenStreetMap contributors, ODbL 1.0. Needs only Python 3.9.
 """
-import json, math, os, re, sys, time, urllib.parse, urllib.request
+import json, math, os, re, sys
 from collections import defaultdict
+
+import overpass
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, ".build", "lanes")
 OUT = os.path.join(ROOT, "out", "splits.json")
-SERVERS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-           "https://overpass-api.de/api/interpreter",
-           "https://overpass.private.coffee/api/interpreter"]
 TILES = [(la, lo) for la in (50.7, 51.2, 51.7, 52.2, 52.7, 53.2) for lo in (3.3, 4.0, 4.7, 5.4, 6.1, 6.8)]
 APPROACH, BRANCH = 200, 600  # metres kept before and after a split
 
 
+def tile_path(tile):
+    return os.path.join(CACHE, f"{tile[0]}_{tile[1]}.json")
+
+
+def query(tile):
+    la, lo = tile
+    box = f"({la},{lo},{la + .5:.2f},{lo + .7:.2f})"
+    return f'[out:json][timeout:55];way{box}[highway~"^(motorway|trunk)(_link)?$"];out body geom;'
+
+
+def jobs():
+    return [(query(tile), tile_path(tile)) for tile in TILES]
+
+
 def fetch():
-    os.makedirs(CACHE, exist_ok=True)
-    for la, lo in TILES:
-        path = os.path.join(CACHE, f"{la}_{lo}.json")
-        if os.path.exists(path):
-            continue
-        q = (f'[out:json][timeout:60];way({la},{lo},{la + .5:.2f},{lo + .7:.2f})'
-             '[highway~"^(motorway|trunk)(_link)?$"];out body geom;')
-        for server in SERVERS:
-            try:
-                req = urllib.request.Request(server, urllib.parse.urlencode({"data": q}).encode(),
-                                             {"User-Agent": "lane-extract/1.0"})
-                data = json.load(urllib.request.urlopen(req, timeout=70))
-                if "remark" in data:
-                    raise RuntimeError(data["remark"])
-                json.dump(data, open(path, "w"))
-                print(la, lo, len(data["elements"]), "roads", flush=True)
-                break
-            except Exception as error:
-                print(la, lo, "refused:", str(error)[:70], flush=True)
-        time.sleep(2)
-    missing = [t for t in TILES if not os.path.exists(os.path.join(CACHE, f"{t[0]}_{t[1]}.json"))]
-    print("missing tiles:", missing or "none")
+    if not overpass.fetch(jobs()):
+        sys.exit("run fetch again for the rest")
 
 
 def lane_targets(tag, lanes, left, right):
@@ -122,6 +115,8 @@ def build():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     ways = {}
     for name in os.listdir(CACHE):
+        if not name.endswith(".json"):
+            continue
         for w in json.load(open(os.path.join(CACHE, name)))["elements"]:
             ways[w["id"]] = w
     position, out, into = {}, defaultdict(list), defaultdict(list)
