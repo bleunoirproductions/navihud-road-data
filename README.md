@@ -1,7 +1,7 @@
 # Road data
 
-Lane arrows, motorway splits, roundabouts, traffic lights and speed limits for
-the Netherlands, made from open data on the 5th of every month and published as
+Lane arrows, motorway splits, roundabouts, traffic lights, road numbers and
+speed limits for the Netherlands, made from open data on the 5th of every month and published as
 a [release](../../releases/latest).
 
 - `scripts/update.py` makes and checks everything; each other script makes one
@@ -14,7 +14,7 @@ a [release](../../releases/latest).
 
 ## Data licences
 
-- `junctions.bin`, `lights.bin`, `roundabouts.json`, `splits.json`:
+- `junctions.bin`, `lights.bin`, `roads.bin`, `roundabouts.json`, `splits.json`:
   © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
   available under the Open Database License (ODbL) 1.0.
 - `limits.bin`: made from Rijkswaterstaat's Wegkenmerkendatabase (CC0 1.0).

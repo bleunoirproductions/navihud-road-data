@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes all five files anew and checks them against the last release.
+"""Makes all files anew and checks them against the last release.
 
   scripts/update.py           test, fetch, build, check; writes out/ with
                               manifest.json, and stops when anything is off
@@ -13,7 +13,7 @@ from osm import ROOT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MADE_BY = {"junctions.bin": "junctions", "lights.bin": "traffic_lights", "limits.bin": "limits",
-           "roundabouts.json": "roundabouts", "splits.json": "lanes"}
+           "roads.bin": "roads", "roundabouts.json": "roundabouts", "splits.json": "lanes"}
 LEAST, MOST = 0.95, 1.25  # of the last release's size
 
 

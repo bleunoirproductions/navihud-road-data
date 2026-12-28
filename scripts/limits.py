@@ -123,8 +123,9 @@ def tiles(line):
     return [(tile, run) for tile, runs in parts.items() for run in runs]
 
 
-def encode(tile, line, limit):
-    out = bytearray((limit[0] // 5, limit[1] // 5)) + varint(len(line))
+def encode(tile, line, head):
+    """`head`: the two bytes that say what the line is."""
+    out = bytearray(head) + varint(len(line))
     last = (tile[0] * TILE[0], tile[1] * TILE[1])
     for p in line:
         out += zigzag(p[0] - last[0]) + zigzag(p[1] - last[1])
@@ -146,8 +147,21 @@ def part(ids):
         line = [tuple(round(v * 1e5) for v in wgs84(*p)) for p in simplify(points(geom))]
         line = [p for i, p in enumerate(line) if i == 0 or p != line[i - 1]]
         for tile, run in tiles(line):
-            found[tile] += encode(tile, run, limit)
+            found[tile] += encode(tile, run, (limit[0] // 5, limit[1] // 5))
     return dict(found), km
+
+
+def save(path, name, everything):
+    """Writes the lines of every tile; `name` is the file's first four bytes."""
+    keys = sorted(everything)
+    offset = 8 + 8 * len(keys) + 4
+    head, body = bytearray(name) + struct.pack("<I", len(keys)), bytearray()
+    for tile in keys:
+        head += struct.pack("<II", tile[0] * 4096 + tile[1], offset + len(body))
+        body += everything[tile]
+    head += struct.pack("<I", offset + len(body))
+    with open(path, "wb") as out:
+        out.write(head + body)
 
 
 def build():
@@ -161,18 +175,10 @@ def build():
             km += lengths
             for tile, data in found.items():
                 everything[tile] += data
-    keys = sorted(everything)
-    offset = 8 + 8 * len(keys) + 4
-    head, body = bytearray(b"NVL1") + struct.pack("<I", len(keys)), bytearray()
-    for tile in keys:
-        head += struct.pack("<II", tile[0] * 4096 + tile[1], offset + len(body))
-        body += everything[tile]
-    head += struct.pack("<I", offset + len(body))
-    with open(OUT, "wb") as out:
-        out.write(head + body)
+    save(OUT, b"NVL1", everything)
     for limit, length in km.most_common():
         print(f"{limit[0]:>4} {'by day, ' + str(limit[1]) + ' by night' if limit[0] != limit[1] else '':<20}{length:>8.0f} km")
-    print(f"{sum(km.values()):.0f} km of road, {len(keys)} tiles, {os.path.getsize(OUT) / 1e6:.1f} MB")
+    print(f"{sum(km.values()):.0f} km of road, {len(everything)} tiles, {os.path.getsize(OUT) / 1e6:.1f} MB")
 
 
 def test():

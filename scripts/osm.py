@@ -4,7 +4,8 @@ files of the Netherlands and what lies just over the border.
 
   scripts/osm.py fetch   download them (about 3.5 GB) and keep, in .build/osm/,
                          one file per script: splits, roundabouts, lights and
-                         junctions .json
+                         junctions and
+                         roads .json
   scripts/osm.py test    check the reading
 
 Needs osmium-tool and Python 3.9. Data (c) OpenStreetMap contributors, ODbL 1.0.
@@ -20,7 +21,8 @@ BOX = "3.3,50.7,7.5,53.7"  # west, south, east, north
 BIG = ("motorway", "trunk")
 ROADS = BIG + ("primary", "secondary", "tertiary", "unclassified", "residential", "living_street")
 KINDS = ROADS + tuple(road + "_link" for road in ROADS)
-SETS = ("splits", "roundabouts", "lights", "junctions")
+SETS = ("splits", "roundabouts", "lights", "junctions", "roads")
+NUMBERED = re.compile(r"(?:^|;) ?[AN] ?[1-9]")
 LANES = ("turn:lanes", "turn:lanes:forward", "turn:lanes:backward")
 
 
@@ -66,6 +68,8 @@ def choose(lines):
             sets["splits"].append(e)
         if tags.get("junction") in ("roundabout", "circular"):
             sets["roundabouts"].append(e)
+        if kind in ROADS and NUMBERED.search(tags.get("ref", "")):
+            sets["roads"].append(e)
         if lit:
             sets["lights"].append(e)
             used["lights"].update(lit)
@@ -88,6 +92,10 @@ def read(region):
     osmium("add-locations-to-ways", base + "-box.pbf", "-f", "opl,add_metadata=false", "-o", base + ".opl")
     with open(base + ".opl", encoding="utf-8") as lines:
         sets = choose(lines)
+    # Road numbers are for the Netherlands only: over the border an A or N is
+    # another kind of road.
+    if region != "netherlands":
+        sets["roads"] = []
     os.remove(base + ".opl")
     print(region, {name: len(found) for name, found in sets.items()}, flush=True)
     return sets
@@ -126,12 +134,12 @@ def elements(name):
 
 def test():
     lines = ["n5 Thighway=traffic_signals x4.5 y52.1\n", "n6 Thighway=traffic_signals x4.6 y52.1\n",
-             "w1 Thighway=trunk,name=A%20%b%2c%c Nn4x4.4y52.1,n5x4.5y52.1\n",
+             "w1 Thighway=trunk,ref=N44,name=A%20%b%2c%c Nn4x4.4y52.1,n5x4.5y52.1\n",
              "w2 Thighway=primary,turn:lanes=left%7c%through Nn6x4.6y52.1,n7x4.7y52.1,n8\n",
              "w3 Thighway=residential,junction=roundabout Nn9x4.7y52.1,n10x4.7y52.2\n", "w4 Thighway=footway Nn5x4.5y52.1,n9x4.7y52.1\n"]
     sets = choose(lines)
     ids = {name: [e["id"] for e in found] for name, found in sets.items()}
-    assert ids == {"splits": [1], "roundabouts": [3], "lights": [1, 2, 5, 6], "junctions": [2, 5]}, ids
+    assert ids == {"splits": [1], "roundabouts": [3], "lights": [1, 2, 5, 6], "junctions": [2, 5], "roads": [1]}, ids
     assert sets["splits"][0]["tags"]["name"] == "A b,c"
     assert sets["junctions"][0]["tags"]["turn:lanes"] == "left|through"
     assert sets["junctions"][0]["nodes"] == [6, 7] and sets["junctions"][0]["geometry"][0] == {"lat": 52.1, "lon": 4.6}
