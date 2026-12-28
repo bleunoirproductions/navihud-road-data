@@ -2,12 +2,7 @@
 """Makes out/lights.bin: the traffic lights on Dutch roads,
 because MapKit has none.
 
-  scripts/traffic_lights.py fetch   download the lights and the roads they stand
-                                  on from OpenStreetMap (Overpass) into
-                                  .build/traffic-lights/, a tile at a time; run
-                                  it again to pick up tiles a busy server
-                                  refused
-  scripts/traffic_lights.py build   write lights.bin from what was downloaded
+  scripts/traffic_lights.py build   write lights.bin from what osm.py fetched
   scripts/traffic_lights.py test    check which way a light counts for
 
 The file: "NVT1", then 9 bytes a light, south to north: latitude and
@@ -19,33 +14,11 @@ Data (c) OpenStreetMap contributors, ODbL 1.0. Needs only Python 3.9.
 """
 import json, math, os, struct, sys
 
-import overpass
-from lanes import ROOT, TILES
-from roundabouts import ROADS
+import osm
+from osm import ROOT
 
-CACHE = os.path.join(ROOT, ".build", "traffic-lights")
 OUT = os.path.join(ROOT, "out", "lights.bin")
 ANY = 255
-
-
-def tile_path(tile):
-    return os.path.join(CACHE, f"{tile[0]}_{tile[1]}.json")
-
-
-def query(tile):
-    la, lo = tile
-    box = f"({la},{lo},{la + .5:.2f},{lo + .7:.2f})"
-    return (f'[out:json][timeout:55];node{box}[highway=traffic_signals]->.s;'
-            f'.s out body;way(bn.s)[highway~"^({ROADS})(_link)?$"];out body geom;')
-
-
-def jobs():
-    return [(query(tile), tile_path(tile)) for tile in TILES]
-
-
-def fetch():
-    if not overpass.fetch(jobs()):
-        sys.exit("run fetch again for the rest")
 
 
 def bearing(a, b):
@@ -84,14 +57,9 @@ def heading(node, ways):
 
 def build():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    missing = [t for t in TILES if not os.path.exists(tile_path(t))]
-    if missing:
-        sys.exit(f"missing tiles, run fetch first: {missing}")
     nodes, ways = {}, {}
-    for tile in TILES:
-        with open(tile_path(tile)) as file:
-            for e in json.load(file)["elements"]:
-                (nodes if e["type"] == "node" else ways)[e["id"]] = e
+    for e in osm.elements("lights"):
+        (nodes if e["type"] == "node" else ways)[e["id"]] = e
     on = {}
     for i in sorted(ways):
         for node in set(ways[i]["nodes"]):
@@ -128,4 +96,4 @@ def test():
 
 
 if __name__ == "__main__":
-    {"fetch": fetch, "build": build, "test": test}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: sys.exit(__doc__))()
+    {"build": build, "test": test}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: sys.exit(__doc__))()

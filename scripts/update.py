@@ -5,12 +5,11 @@
                               manifest.json, and stops when anything is off
   scripts/update.py --force   accept files whose size changed a lot
 
-Needs only Python 3.9.
+Needs osmium-tool and Python 3.9.
 """
 import hashlib, json, os, subprocess, sys, time
 
-import junctions, lanes, overpass, roundabouts, traffic_lights
-from lanes import ROOT
+from osm import ROOT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MADE_BY = {"junctions.bin": "junctions", "lights.bin": "traffic_lights", "limits.bin": "limits",
@@ -24,12 +23,9 @@ def run(script, step):
 
 
 def fetch():
-    """The speed limits and the map tiles, at the same time."""
-    limits = subprocess.Popen([sys.executable, os.path.join(HERE, "limits.py"), "fetch"])
-    # The tiles of the four scripts in turn, so none is left for last.
-    whole = overpass.fetch([job for four in zip(lanes.jobs(), roundabouts.jobs(), traffic_lights.jobs(), junctions.jobs())
-                            for job in four])
-    if limits.wait() or not whole:
+    """The speed limits and the roads, at the same time."""
+    both = [subprocess.Popen([sys.executable, os.path.join(HERE, name), "fetch"]) for name in ("limits.py", "osm.py")]
+    if any([process.wait() for process in both]):
         sys.exit("not everything could be downloaded")
 
 
@@ -46,7 +42,7 @@ def problems(files, last):
 def main():
     assert not problems({"a": {"bytes": 100}}, {"a": {"bytes": 100}})
     assert problems({"a": {"bytes": 94}}, {"a": {"bytes": 100}}) and problems({"a": {"bytes": 126}}, {"a": {"bytes": 100}})
-    for script in MADE_BY.values():
+    for script in ("osm", *MADE_BY.values()):
         run(script, "test")
     fetch()
     files = {}

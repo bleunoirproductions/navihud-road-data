@@ -2,10 +2,7 @@
 """Makes out/splits.json: where Dutch motorways and trunk roads
 split, and which lanes lead to which side.
 
-  scripts/lanes.py fetch   download the roads from OpenStreetMap (Overpass)
-                         into .build/lanes/, a tile at a time; run it again
-                         to pick up tiles a busy server refused
-  scripts/lanes.py build   write splits.json from what was downloaded
+  scripts/lanes.py build   write splits.json from what osm.py fetched
   scripts/lanes.py test    check the lane rules
 
 Data (c) OpenStreetMap contributors, ODbL 1.0. Needs only Python 3.9.
@@ -13,32 +10,11 @@ Data (c) OpenStreetMap contributors, ODbL 1.0. Needs only Python 3.9.
 import json, math, os, re, sys
 from collections import defaultdict
 
-import overpass
+import osm
+from osm import ROOT
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CACHE = os.path.join(ROOT, ".build", "lanes")
 OUT = os.path.join(ROOT, "out", "splits.json")
-TILES = [(la, lo) for la in (50.7, 51.2, 51.7, 52.2, 52.7, 53.2) for lo in (3.3, 4.0, 4.7, 5.4, 6.1, 6.8)]
 APPROACH, BRANCH = 200, 600  # metres kept before and after a split
-
-
-def tile_path(tile):
-    return os.path.join(CACHE, f"{tile[0]}_{tile[1]}.json")
-
-
-def query(tile):
-    la, lo = tile
-    box = f"({la},{lo},{la + .5:.2f},{lo + .7:.2f})"
-    return f'[out:json][timeout:55];way{box}[highway~"^(motorway|trunk)(_link)?$"];out body geom;'
-
-
-def jobs():
-    return [(query(tile), tile_path(tile)) for tile in TILES]
-
-
-def fetch():
-    if not overpass.fetch(jobs()):
-        sys.exit("run fetch again for the rest")
 
 
 def lane_targets(tag, lanes, left, right):
@@ -113,12 +89,7 @@ def simplify(line, tolerance=1.0):
 
 def build():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    ways = {}
-    for name in os.listdir(CACHE):
-        if not name.endswith(".json"):
-            continue
-        for w in json.load(open(os.path.join(CACHE, name)))["elements"]:
-            ways[w["id"]] = w
+    ways = {w["id"]: w for w in osm.elements("splits")}
     position, out, into = {}, defaultdict(list), defaultdict(list)
     for w in ways.values():
         t = w["tags"]
@@ -227,4 +198,4 @@ def test():
 
 
 if __name__ == "__main__":
-    {"fetch": fetch, "build": build, "test": test}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: print(__doc__))()
+    {"build": build, "test": test}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: print(__doc__))()

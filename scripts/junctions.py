@@ -2,11 +2,7 @@
 """Makes out/junctions.bin: the lane arrows on Dutch roads, for the
 lanes at crossroads and traffic lights.
 
-  scripts/junctions.py fetch   download the roads that have lane arrows, and the
-                             traffic lights on motorways and trunk roads, into
-                             .build/junctions/, a tile at a time; run it again
-                             to pick up tiles a busy server refused
-  scripts/junctions.py build   write junctions.bin from what was downloaded
+  scripts/junctions.py build   write junctions.bin from what osm.py fetched
   scripts/junctions.py test    check how lane tags are read
 
 The file, all numbers little-endian: "NVJ1", the number of roads (uint32), then
@@ -21,36 +17,12 @@ Data (c) OpenStreetMap contributors, ODbL 1.0. Needs only Python 3.9.
 """
 import json, math, os, struct, sys
 
-import overpass
-from lanes import ROOT, TILES
-from roundabouts import ROADS
+import osm
+from osm import ROOT
 
-CACHE = os.path.join(ROOT, ".build", "junctions")
 OUT = os.path.join(ROOT, "out", "junctions.bin")
 ARROWS = ["sharp_left", "left", "slight_left", "through", "slight_right", "right", "sharp_right"]
 THROUGH = 1 << ARROWS.index("through")
-
-
-def tile_path(tile):
-    return os.path.join(CACHE, f"{tile[0]}_{tile[1]}.json")
-
-
-def query(tile):
-    la, lo = tile
-    box = f"({la},{lo},{la + .5:.2f},{lo + .7:.2f})"
-    roads = f'[highway~"^({ROADS})(_link)?$"]'
-    return (f'[out:json][timeout:55];(way{box}{roads}["turn:lanes"];'
-            f'way{box}{roads}["turn:lanes:forward"];way{box}{roads}["turn:lanes:backward"];);out body geom;'
-            f'way{box}[highway~"^(motorway|trunk)$"];node(w)[highway=traffic_signals];out body;')
-
-
-def jobs():
-    return [(query(tile), tile_path(tile)) for tile in TILES]
-
-
-def fetch():
-    if not overpass.fetch(jobs()):
-        sys.exit("run fetch again for the rest")
 
 
 def lanes(tags, suffix):
@@ -118,12 +90,8 @@ def directions(tags):
 def build():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     ways, lights = {}, {}
-    for name in os.listdir(CACHE):
-        if not name.endswith(".json"):
-            continue
-        with open(os.path.join(CACHE, name)) as file:
-            for e in json.load(file)["elements"]:
-                (ways if e["type"] == "way" else lights)[e["id"]] = e
+    for e in osm.elements("junctions"):
+        (ways if e["type"] == "way" else lights)[e["id"]] = e
     roads, highway_lights = [], set()
     for way in ways.values():
         for direction, suffix in directions(way["tags"]):
@@ -172,4 +140,4 @@ def test():
 
 
 if __name__ == "__main__":
-    {"fetch": fetch, "build": build, "test": test}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: print(__doc__))()
+    {"build": build, "test": test}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: print(__doc__))()

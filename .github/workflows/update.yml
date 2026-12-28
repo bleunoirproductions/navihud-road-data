@@ -27,6 +27,7 @@ jobs:
       - name: Stop unless this repository is public (only then is this free)
         run: test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = false
       - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -qy osmium-tool
       - name: Make the files
         run: python3 scripts/update.py ${{ inputs.force && '--force' || '' }}
       - name: Release
